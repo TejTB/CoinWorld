@@ -1,0 +1,111 @@
+{
+  "pubkey": "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2",
+  "owner_program": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+  "program_label": "Raydium Liquidity Pool V4 (AMM v4)",
+  "data_base64": "BgAAAAAAAAD+AAAAAAAAAAcAAAAAAAAAAwAAAAAAAAAJAAAAAAAAAAYAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAEBCDwAAAAAA9AEAAAAAAAAAAAAAAAAAAEBCDwAAAAAAQEIPAAAAAAABAAAAAAAAAADKmjsAAAAAAMqaOwAAAAAFAAAAAAAAABAnAAAAAAAAGQAAAAAAAAAQJwAAAAAAAAwAAAAAAAAAZAAAAAAAAAAZAAAAAAAAABAnAAAAAAAAQHp7EAAAAAAHfzMBAAAAAMNBVhWcAwAAOVznosAzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIWrLKKI+jYAAAAAAAAAAAAszv4+hz0FAAAAAAAAAAAAYWOoYmIDAADQsOPguUkFAAAAAAAAAAAAUXPxmx2dNwAAAAAAAAAAAAFKu7MvIwAAuHDhLdN5iRVh0un6jyZDGDTrc28vJPwqKk3/H9XcpN/yy7m3YO3bGFcGMDBjrTPXtXKW6gLU4DNeMc6vpMxC3QabiFf+q4GE+2h/Y0YYwDXaxDncGus7VZig8AAAAAABxvp6877brTo9ZfNqq8l0MbG75MLS9uDkfKYCA0UvXWFsT5PYWOiP+v6gjENnRJfo5qkywMgxSCYqGuPMx4KexvkvOQ/5YJ6K1De7jkwfGqQ6wF0kMIzKd96FEsVQkpLTasTDzvqfGb9UyNwPXk0c7uUyfSZIKynSsTy6pDRHIY0NB1GoKC2mEwX+KZw3uZjlhHHbETUDcxD4vhBFpgr27qvkPHweIeqm+XyL01XiG9EnlnR1bByOEGxucSuhFtlwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOW2K2XLO72m9WiI5m/ujmTcVWAZnA+IsR/ic70FnoqhXR4fpFU2AABO2XAAAAAAAOMDAAAAAAAAAAAAAAAAAAA=",
+  "data_len": 752,
+  "capture_timestamp_utc": "2026-06-30T17:45:51.956750+00:00",
+  "rpc_endpoint": "https://api.mainnet-beta.solana.com",
+  "fixture_status": "REAL_CAPTURE",
+  "decoded": {
+    "baseDecimal": 9,
+    "quoteDecimal": 6,
+    "swapFeeNumerator": 25,
+    "swapFeeDenominator": 10000,
+    "baseVault": "DQyrAcCrDXQ7NeoqGgDCZwBvWDcYmFCjSb9JtteuvPpz",
+    "quoteVault": "HLmqeL62xR1QoZ1HKKbXRrdN1p3phKpxRMb2VVopvBBz",
+    "baseMint": "So11111111111111111111111111111111111111112",
+    "quoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "lpMint": "8HoQnePLqPj4M7PUDzfw8e3Ymdwgc7NLGnaTUapubyvu",
+    "lpReserve": 59741453622877
+  },
+  "vault_balances": {
+    "baseVault": {
+      "amount": "71710620469854",
+      "decimals": 9,
+      "uiAmount": 71710.620469854,
+      "uiAmountString": "71710.620469854"
+    },
+    "quoteVault": {
+      "amount": "5256411814427",
+      "decimals": 6,
+      "uiAmount": 5256411.814427,
+      "uiAmountString": "5256411.814427"
+    }
+  },
+  "lp_mint_account": {
+    "decimals": 9,
+    "freezeAuthority": null,
+    "isInitialized": true,
+    "mintAuthority": "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1",
+    "supply": "59735718234041"
+  },
+  "layout_source": "raydium-io/raydium-sdk-v1 src/liquidity/layout.ts :: LIQUIDITY_STATE_LAYOUT_V4 (752 bytes)",
+  "field_offsets": [
+    {
+      "field": "baseDecimal",
+      "type": "u64",
+      "offset": 32,
+      "note": "base token decimals (here 9 = wSOL)"
+    },
+    {
+      "field": "quoteDecimal",
+      "type": "u64",
+      "offset": 40,
+      "note": "quote token decimals (here 6 = USDC)"
+    },
+    {
+      "field": "swapFeeNumerator",
+      "type": "u64",
+      "offset": 176,
+      "note": "swap fee numerator (25)"
+    },
+    {
+      "field": "swapFeeDenominator",
+      "type": "u64",
+      "offset": 184,
+      "note": "swap fee denominator (10000) -> 0.25%"
+    },
+    {
+      "field": "baseVault",
+      "type": "publicKey",
+      "offset": 336,
+      "note": "SPL token account holding base reserves"
+    },
+    {
+      "field": "quoteVault",
+      "type": "publicKey",
+      "offset": 368,
+      "note": "SPL token account holding quote reserves"
+    },
+    {
+      "field": "baseMint",
+      "type": "publicKey",
+      "offset": 400,
+      "note": "base token mint"
+    },
+    {
+      "field": "quoteMint",
+      "type": "publicKey",
+      "offset": 432,
+      "note": "quote token mint"
+    },
+    {
+      "field": "lpMint",
+      "type": "publicKey",
+      "offset": 464,
+      "note": "LP token mint (read this account for burn detection)"
+    },
+    {
+      "field": "lpReserve",
+      "type": "u64",
+      "offset": 720,
+      "note": "pool-tracked LP amount (compare vs lpMint.supply)"
+    }
+  ],
+  "notes": {
+    "wsol_side": "In THIS pool wSOL (So111...112) is the BASE mint, USDC is quote. The adapter must check BOTH mints for So111...112; in classic TOKEN/SOL memecoin pools SOL is usually the quote side.",
+    "lp_authority": "lpMint.mintAuthority is NOT null (it is the Raydium AMM authority PDA 5Q544...). 'mintAuthority==null' is NOT a valid LP-burn signal for Raydium AMM v4; use supply vs lpReserve instead.",
+    "price_check": "price = (quote/10^quoteDec)/(base/10^baseDec) = 5256411.814427/71710.620469854 = ~73.3 USDC per SOL (sane)."
+  }
+}

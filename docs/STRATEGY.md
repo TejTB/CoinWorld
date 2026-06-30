@@ -55,6 +55,15 @@ The framework's tiered exit is the strategy's exit logic:
 | Invalidation / max loss | `stop_loss_pct` (hard) + `max_hold_seconds` (time stop) |
 | "Don't round-trip" | trailing stop banks gains once armed |
 
+**Moonbag is intentional, not a bug.** The take-profit ladder sells 25% + 25% +
+25% = **75% of the position across its three rungs, deliberately leaving a 25%
+"moonbag" to ride.** Memecoin returns are fat-tailed: most of the total return
+comes from the rare coin that runs 10–100x, so we bank the bulk on the way up
+(de-risking to house money) while keeping a slice exposed to the tail, managed by
+the trailing stop. Selling 100% on the ladder would cap the exact outcome the
+whole asymmetric-risk design exists to capture. Do not "fix" the ladder to sum to
+100%.
+
 ## Position sizing → `portfolio.py` + bands
 
 `Position size = amount willing to lose / invalidation %` is honored by combining

@@ -1,0 +1,64 @@
+{
+  "fixture_status": "REAL_CAPTURE",
+  "description": "pump.fun bonding curve, LEGACY 49-byte layout (pre creator field). complete=true (graduated, migrated to Raydium era). Shows the older 6-field struct an adapter must still handle by account length.",
+  "network": "mainnet-beta",
+  "captured_at_utc": "2026-06-30T17:51:50.035171+00:00",
+  "slot": 429926310,
+  "mint": "GjSn1XHncttWZtx9u6JB9BNM3QYqiumXfGbtkm4ypump",
+  "pubkey": "DkKiH7kLwSFgn433QyQB5AsPr7guWCQJL9wde9nkVVjo",
+  "owner_program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+  "account_discriminator": [
+    23,
+    183,
+    248,
+    55,
+    96,
+    216,
+    172,
+    96
+  ],
+  "data_base64": "F7f4N2DYrGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAxqR+jQMAAQ==",
+  "data_len": 49,
+  "field_offsets": {
+    "discriminator": {
+      "offset": 0,
+      "size": 8
+    },
+    "virtual_token_reserves": {
+      "offset": 8,
+      "size": 8
+    },
+    "virtual_sol_reserves": {
+      "offset": 16,
+      "size": 8
+    },
+    "real_token_reserves": {
+      "offset": 24,
+      "size": 8
+    },
+    "real_sol_reserves": {
+      "offset": 32,
+      "size": 8
+    },
+    "token_total_supply": {
+      "offset": 40,
+      "size": 8
+    },
+    "complete": {
+      "offset": 48,
+      "size": 1
+    }
+  },
+  "decoded": {
+    "virtual_token_reserves": 0,
+    "virtual_sol_reserves": 0,
+    "real_token_reserves": 0,
+    "real_sol_reserves": 0,
+    "token_total_supply": 1000000000000000,
+    "complete": true
+  },
+  "notes": [
+    "49 bytes = 8 disc + 5*u64 + 1 bool. No creator/quote_mint fields.",
+    "Adapter rule: if data_len==49 use legacy layout; if data_len>=115 use current layout."
+  ]
+}

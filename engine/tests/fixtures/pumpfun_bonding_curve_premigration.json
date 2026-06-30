@@ -1,0 +1,95 @@
+{
+  "fixture_status": "REAL_CAPTURE",
+  "description": "pump.fun bonding curve, CURRENT layout (post-creator-fee upgrade), pre-migration (complete=false). Captured live from public mainnet RPC.",
+  "network": "mainnet-beta",
+  "rpc": "https://api.mainnet-beta.solana.com",
+  "captured_at_utc": "2026-06-30T17:51:50.035171+00:00",
+  "slot": 429926307,
+  "mint": "JBhYL7gKFzsBj2mLyDNpH86xKPFtUpfQmXi7jHhupump",
+  "pubkey": "aBa1mXjQ5ToPPRUF5SSM1WFeXGfFNPH4DrBUig5jWWw",
+  "owner_program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+  "bonding_curve_program_id": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+  "pda_seeds": [
+    "bonding-curve(utf8)",
+    "mint(32 bytes)"
+  ],
+  "account_discriminator": [
+    23,
+    183,
+    248,
+    55,
+    96,
+    216,
+    172,
+    96
+  ],
+  "data_base64": "F7f4N2DYrGAZeGFF488DAIWwI/wGAAAAGeBO+VHRAgCFBAAAAAAAAACAxqR+jQMAAEldNLRUefV5EgtaD93fONbRx5RW115bHrJhwtcdVFUZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+  "data_len": 115,
+  "field_offsets": {
+    "discriminator": {
+      "offset": 0,
+      "size": 8
+    },
+    "virtual_token_reserves": {
+      "offset": 8,
+      "size": 8
+    },
+    "virtual_quote_reserves": {
+      "offset": 16,
+      "size": 8
+    },
+    "real_token_reserves": {
+      "offset": 24,
+      "size": 8
+    },
+    "real_quote_reserves": {
+      "offset": 32,
+      "size": 8
+    },
+    "token_total_supply": {
+      "offset": 40,
+      "size": 8
+    },
+    "complete": {
+      "offset": 48,
+      "size": 1
+    },
+    "creator": {
+      "offset": 49,
+      "size": 32
+    },
+    "is_mayhem_mode": {
+      "offset": 81,
+      "size": 1
+    },
+    "is_cashback_coin": {
+      "offset": 82,
+      "size": 1
+    },
+    "quote_mint": {
+      "offset": 83,
+      "size": 32
+    }
+  },
+  "decoded": {
+    "virtual_token_reserves": 1072999958673433,
+    "virtual_quote_reserves": 30000001157,
+    "real_token_reserves": 793099958673433,
+    "real_quote_reserves": 1157,
+    "token_total_supply": 1000000000000000,
+    "complete": false,
+    "creator": "5wPCEZXmyVzqEa3CSj9ucEAcbfP5ic9Ff7npgTkszMZa",
+    "is_mayhem_mode": false,
+    "is_cashback_coin": false,
+    "quote_mint": "11111111111111111111111111111111",
+    "_derived_price_sol_per_token": 2.7958995631360026e-08,
+    "_derived_liquidity_sol_real": 1.157e-06,
+    "_derived_liquidity_sol_virtual": 30.000001157
+  },
+  "notes": [
+    "SOL-quoted curve: quote_mint == 11111111111111111111111111111111 (default/zero pubkey) means native SOL quote (9 decimals). Token decimals = 6.",
+    "price_sol_per_token = (virtual_quote_reserves/1e9)/(virtual_token_reserves/1e6).",
+    "liquidity_sol = real_quote_reserves/1e9 (real SOL deposited) OR virtual_quote_reserves/1e9 for the virtual quote depth.",
+    "Pre-migration there is NO LP token: lp_burned_pct is N/A; express lp_locked=true / lp_burned_pct=100 by convention (curve liquidity is program-custodied and cannot be rugged) OR leave null and gate on 'complete'."
+  ]
+}

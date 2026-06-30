@@ -16,9 +16,11 @@ Two executors share one interface:
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Protocol
 
-from .config import Settings
+from .config import ExecutionMode, Settings
+from .liveness import LivenessReport
 from .models import Fill, SignalAction
 
 
@@ -96,7 +98,89 @@ class LiveExecutor(Executor):
         )
 
 
-def build_executor(settings: Settings, signer: Signer | None = None) -> Executor:
-    if settings.is_live:
-        return LiveExecutor(settings, signer)
+@dataclass
+class ExecutionChoice:
+    """The executor chosen for a single trade decision, plus why.
+
+    ``reason`` is recorded verbatim as ``execution_mode_reason`` in the decision
+    log so an auditor can see exactly why a given trade was paper or live.
+    """
+
+    executor: Executor
+    mode: ExecutionMode
+    reason: str
+    liveness: LivenessReport | None = None
+
+
+def build_paper_executor(settings: Settings) -> PaperExecutor:
     return PaperExecutor(settings)
+
+
+def build_live_executor(
+    settings: Settings, signer: Signer | None
+) -> LiveExecutor | None:
+    """Construct a LiveExecutor *only* when fully live-configured, else None.
+
+    Returning ``None`` (rather than raising) lets the trader hold an optional
+    live capability without committing to it; the per-trade gate decides whether
+    to use it. The LiveExecutor itself still refuses to construct without a
+    signer + wallet, and still refuses to *execute* at all (NotImplementedError).
+    """
+    if not settings.is_live or signer is None or not settings.trading_wallet_pubkey:
+        return None
+    return LiveExecutor(settings, signer)
+
+
+def choose_executor(
+    settings: Settings,
+    *,
+    paper: PaperExecutor,
+    live: LiveExecutor | None,
+    report: LivenessReport | None,
+) -> ExecutionChoice:
+    """Select the executor for one decision. Strict: any reason we cannot prove
+    a live trade is safe downgrades to paper, with that reason logged. We never
+    silently let stale/incomplete inputs reach a live path."""
+    if not settings.is_live:
+        return ExecutionChoice(
+            paper, ExecutionMode.PAPER, "settings.execution_mode=paper", report
+        )
+    if live is None:
+        return ExecutionChoice(
+            paper,
+            ExecutionMode.PAPER,
+            "live executor unavailable: signer/router missing",
+            report,
+        )
+    if report is None or not report.complete:
+        missing = report.missing_fields if report else ["<no liveness report>"]
+        return ExecutionChoice(
+            paper,
+            ExecutionMode.PAPER,
+            f"liveness incomplete: missing {sorted(missing)}",
+            report,
+        )
+    if not report.fresh:
+        return ExecutionChoice(
+            paper,
+            ExecutionMode.PAPER,
+            f"liveness stale: {sorted(report.stale_fields)}",
+            report,
+        )
+    return ExecutionChoice(
+        live, ExecutionMode.LIVE, "live enabled and liveness complete/fresh", report
+    )
+
+
+def build_executor(
+    settings: Settings,
+    signer: Signer | None = None,
+    report: LivenessReport | None = None,
+) -> Executor:
+    """Spec-compatible convenience wrapper (§2). Builds the available executors
+    and returns the one the gate selects. The trader uses :func:`choose_executor`
+    directly so it can log the ``execution_mode_reason``; this exists for callers
+    that just want an executor."""
+    paper = build_paper_executor(settings)
+    live = build_live_executor(settings, signer)
+    return choose_executor(settings, paper=paper, live=live, report=report).executor

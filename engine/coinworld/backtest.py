@@ -11,7 +11,7 @@ streams price ticks so exit rules fire.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .config import Settings
 from .models import EventType, MarketEvent, PoolInfo, TokenInfo
@@ -24,6 +24,11 @@ class Episode:
     token: TokenInfo
     pool: PoolInfo
     price_path: list[float]  # price in SOL at each tick after launch
+    # Scorecard analytics for this simulated launch (narrative/social/chart/
+    # cluster/etc.). The scorecard scores an empty meta conservatively into the
+    # AVOID band (multiplier 0), so an episode meant to be *entered* must carry
+    # the analytics a real listener would supply for that scenario.
+    meta: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -64,7 +69,7 @@ def run_backtest(
 
     for ep in episodes:
         launch = MarketEvent(
-            type=EventType.POOL_CREATED, token=ep.token, pool=ep.pool
+            type=EventType.POOL_CREATED, token=ep.token, pool=ep.pool, meta=ep.meta
         )
         trader.handle_event(launch)
         track_equity()
