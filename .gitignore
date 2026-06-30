@@ -1,0 +1,39 @@
+# Secrets — NEVER commit
+.env
+.env.*
+!.env.example
+*.key
+*.keypair
+*-keypair.json
+wallet*.json
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+*.tsbuildinfo
+.npm/
+
+# Data / state
+*.sqlite
+*.sqlite3
+*.db
+data/
+logs/
+*.log
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,15 @@
+{
+  "name": "coinworld",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Single-wallet, risk-managed execution bot for Solana memecoins (and prediction markets, later). Paper-trading by default.",
+  "workspaces": [
+    "services/*",
+    "dashboard"
+  ],
+  "scripts": {
+    "listener": "npm run dev --workspace services/listener",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "license": "MIT"
+}
