@@ -4,6 +4,8 @@ Endpoints:
   GET  /health        -> liveness + mode
   GET  /state         -> portfolio, open positions, recent decisions
   GET  /funnel        -> observation-funnel counts per stage
+  GET  /yield         -> curve-yield report (floor-cross rate + age distribution)
+  POST /yield         -> listener pushes one terminal yield observation
   POST /events        -> listener pushes a normalized MarketEvent here
   POST /price         -> push a price tick for a held token (drives exits)
   GET  /config        -> effective risk/strategy/caps (no secrets)
@@ -42,6 +44,34 @@ def funnel() -> dict:
     """How many observed launches reached each pipeline stage (the honest
     denominator for any later calibration)."""
     return {"stages": _store.funnel_report()}
+
+
+class YieldObservationIn(BaseModel):
+    """One terminal curve-yield observation from the listener's tracker."""
+
+    mint: str
+    bonding_curve: str
+    detected_at: float
+    polls: int
+    max_liquidity_sol: float
+    crossed: bool
+    age_at_cross_s: float | None = None
+    migrated: bool = False
+    terminal_reason: str
+    samples: list[dict] = []
+
+
+@app.get("/yield")
+def yield_report() -> dict:
+    """Of tracked launches, what fraction ever crossed the real-liquidity
+    floor and how long crossers took (the Sprint 02b-pre number)."""
+    return _store.yield_report()
+
+
+@app.post("/yield")
+def ingest_yield(obs: YieldObservationIn) -> dict:
+    _store.record_yield(**obs.model_dump())
+    return {"ok": True, "mint": obs.mint}
 
 
 @app.post("/events")

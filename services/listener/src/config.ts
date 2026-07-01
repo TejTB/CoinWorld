@@ -38,6 +38,20 @@ export const config = {
   // per second and drop the excess (observe mode tolerates undersampling; a 429
   // storm it does not). Free tier is 10 req/s; default leaves headroom.
   launchFeedRps: Number(process.env.LAUNCH_FEED_RPS ?? 5),
+  // Curve-yield measurement (Sprint 02b-pre). DEFAULT OFF, same convention as
+  // liveFeed: re-polls each detected launch's bonding curve for a bounded
+  // window to measure what fraction ever cross the real-liquidity floor and
+  // how fast. Requires LIVE_FEED (there is nothing to track without it).
+  trackYield:
+    Boolean(heliusApiKey) &&
+    (process.env.TRACK_YIELD === "1" || process.env.TRACK_YIELD === "true"),
+  // How long a mint stays tracked after detection (minutes).
+  trackWindowMin: Number(process.env.TRACK_WINDOW_MIN ?? 30),
+  // Re-poll cadence per tracked mint (seconds). Polls are BATCHED (<=100 curve
+  // accounts per RPC call), so cost scales with ceil(tracked/100)/cadence.
+  trackPollS: Number(process.env.TRACK_POLL_S ?? 20),
+  // Concurrent tracked-mint cap; oldest evicted (recorded as censored) beyond it.
+  maxTracked: Number(process.env.MAX_TRACKED ?? 300),
   // Quote mint we care about (wrapped SOL).
   wsolMint: "So11111111111111111111111111111111111111112",
 };

@@ -21,6 +21,15 @@ const CREATE_MINTS = [
   "VeCx3sVggdEsHzBpmRKcnknutRA54szuA2tFFDEpump",
   "FkgcXmdXMgT9ZKM4oKVZkjReYakcgFkrTt8fEWdipump",
 ];
+const CREATE_BONDING_CURVES = [
+  "ATCCrEjBk6KYM3ajXrkbnfFC2q4tLwiKKBbNQxFpQF9D",
+  "7EoDzGvZ2Xckaz6CKyNfoENE7UPAJWdQhJFxZSa2Nqce",
+  "BWRMwZ9sitpfiJYPcVQjGECPujkwjeTmN8VCgWabzgur",
+];
+// pump.fun initial-curve constants — every fresh launch starts with exactly
+// these reserves, so real captures double as a layout check.
+const INITIAL_VIRTUAL_TOKEN_RESERVES = 1_073_000_000_000_000n;
+const INITIAL_VIRTUAL_SOL_RESERVES = 30_000_000_000n;
 
 afterEach(() => {
   config.liveFeed = false;
@@ -57,6 +66,48 @@ describe("detectLaunch (logs mode) against real captured fixtures", () => {
   });
 });
 
+describe("CreateEvent reserve decode (free, no RPC)", () => {
+  it("extracts bonding curve + initial reserves from each real CreateEvent", () => {
+    fixtures.creates.forEach((msg, i) => {
+      const launch = detectLaunch(msg, "logs")!;
+      expect(launch.bondingCurve, `create #${i}`).toBe(CREATE_BONDING_CURVES[i]);
+      expect(launch.reserves, `create #${i}`).toBeDefined();
+      expect(launch.reserves!.virtualTokenReserves).toBe(INITIAL_VIRTUAL_TOKEN_RESERVES);
+      expect(launch.reserves!.virtualSolReserves).toBe(INITIAL_VIRTUAL_SOL_RESERVES);
+      expect(launch.reserves!.realTokenReserves).toBe(793_100_000_000_000n);
+      expect(launch.reserves!.tokenTotalSupply).toBe(1_000_000_000_000_000n);
+    });
+  });
+
+  it("synthesizes a curve account so the EXISTING adapter decode lights decoded/real_liquidity_known", async () => {
+    config.liveEnrich = false;
+    const launch = detectLaunch(fixtures.creates[0], "logs")!;
+    const events = await normalizeWebhook(launchToWebhookPayload(launch));
+    expect(events).toHaveLength(1);
+    const ev = events[0];
+    // decoded: price from the virtual reserves (30 / 1.073e9 SOL per token)
+    expect(ev.pool?.price_sol).toBeCloseTo(30 / 1.073e9, 15);
+    // real_liquidity_known: liquidity IS stamped, and it is honestly ZERO at t=0
+    expect(ev.pool?.liquidity_sol).toBe(0);
+    const recv = ev.meta?.received_at as Record<string, number>;
+    expect(recv.liquidity_sol).toBeGreaterThan(0);
+    expect(recv.price_sol).toBeGreaterThan(0);
+    // pre-migration curve => program-custodied LP, pool address = bonding curve
+    expect(ev.meta?.lp_status).toBe("program_custodied");
+    expect(ev.pool?.pool_address).toBe(CREATE_BONDING_CURVES[0]);
+  });
+
+  it("omits the synthetic account when reserves are absent (conservative baseline)", async () => {
+    config.liveEnrich = false;
+    const payload = launchToWebhookPayload({ mint: CREATE_MINTS[0], signature: "sig" }) as {
+      poolAccount?: unknown;
+    };
+    expect(payload.poolAccount).toBeUndefined();
+    const events = await normalizeWebhook(payload);
+    expect(events[0].pool?.price_sol).toBeNull(); // baseline pool, unchanged
+  });
+});
+
 describe("launchToWebhookPayload -> existing normalizeWebhook path", () => {
   it("maps a detected launch into a payload the EXISTING normalizer consumes", async () => {
     config.liveEnrich = false; // keep the default (no-RPC) path
@@ -70,8 +121,9 @@ describe("launchToWebhookPayload -> existing normalizeWebhook path", () => {
     expect(ev.token.mint).toBe(CREATE_MINTS[0]);
     // routed to the pump.fun adapter by program id
     expect(ev.meta?.adapter).toBe("pumpfun");
-    // no raw account carried in a logs message => conservative baseline pool
     expect(ev.pool?.base_mint).toBe(CREATE_MINTS[0]);
+    // the launch-feed origin is preserved on the event meta
+    expect(ev.meta?.source).toBe("launch-feed");
   });
 
   it("tags the payload with the pump.fun bonding-curve program id", () => {
@@ -167,6 +219,17 @@ describe("processLaunchMessage pipeline (detect -> dedupe -> rate-limit -> feed)
     expect(r).toBe("rate_limited");
     expect(c.onLaunch).not.toHaveBeenCalled();
     expect(c.stats.rateLimited).toBe(1);
+  });
+
+  it("notifies onDetected once per fresh mint — even when the forward is rate-limited", async () => {
+    const onDetected = vi.fn();
+    const c = ctx({ limiter: new TokenBucket(0.0001, 0), onDetected }); // forwards blocked
+    await processLaunchMessage(fixtures.creates[0], c);
+    await processLaunchMessage(fixtures.creates[0], c); // dup -> no second notify
+    expect(onDetected).toHaveBeenCalledTimes(1);
+    const launch = onDetected.mock.calls[0][0] as { mint: string; bondingCurve?: string };
+    expect(launch.mint).toBe(CREATE_MINTS[0]);
+    expect(launch.bondingCurve).toBe(CREATE_BONDING_CURVES[0]);
   });
 });
 

@@ -10,6 +10,11 @@ export async function sendPrice(mint: string, priceSol: number): Promise<void> {
   await post("/price", { mint, price_sol: priceSol });
 }
 
+/** Forward one terminal curve-yield observation (see yieldTracker.ts). */
+export async function sendYield(obs: unknown): Promise<void> {
+  await post("/yield", obs);
+}
+
 async function post(path: string, body: unknown): Promise<void> {
   const url = `${config.engineUrl}${path}`;
   try {

@@ -56,14 +56,34 @@ function base58Encode(bytes: Uint8Array): string {
 
 // --- cheap, no-RPC decode ---------------------------------------------------
 
+/** Initial curve reserves as carried by the CreateEvent. real SOL is
+ *  structurally ZERO at the create instant (the event has no such field). */
+export interface CreateEventReserves {
+  virtualTokenReserves: bigint;
+  virtualSolReserves: bigint;
+  realTokenReserves: bigint;
+  tokenTotalSupply: bigint;
+}
+
+export interface DecodedCreateEvent {
+  mint: string;
+  bondingCurve: string;
+  reserves?: CreateEventReserves;
+}
+
 /**
- * Decode a base64 pump.fun CreateEvent (as carried in a `Program data:` log)
- * into the launched mint (base58), or null if it is not a CreateEvent / is
- * malformed. Borsh layout after the 8-byte discriminator:
- *   name:String, symbol:String, uri:String, mint:Pubkey, ...
- * (String = u32-le length prefix + utf8 bytes; Pubkey = 32 raw bytes).
+ * Decode a base64 pump.fun CreateEvent (as carried in a `Program data:` log),
+ * or null if it is not a CreateEvent / is malformed. Borsh layout after the
+ * 8-byte discriminator (verified against live captures):
+ *   name:String, symbol:String, uri:String,
+ *   mint:Pubkey, bonding_curve:Pubkey, user:Pubkey, creator:Pubkey,
+ *   timestamp:i64, virtual_token_reserves:u64, virtual_sol_reserves:u64,
+ *   real_token_reserves:u64, token_total_supply:u64
+ * (String = u32-le length prefix + utf8 bytes; Pubkey = 32 raw bytes.)
+ * The reserve tail is optional: if a future layout is shorter we still return
+ * mint + bonding curve and simply OMIT reserves (never fabricate them).
  */
-export function decodeCreateEventMint(programDataB64: string): string | null {
+export function decodeCreateEvent(programDataB64: string): DecodedCreateEvent | null {
   let buf: Buffer;
   try {
     buf = Buffer.from(programDataB64, "base64");
@@ -84,8 +104,28 @@ export function decodeCreateEventMint(programDataB64: string): string | null {
     return true;
   };
   if (!skipString() || !skipString() || !skipString()) return null; // name, symbol, uri
-  if (o + 32 > buf.length) return null;
-  return base58Encode(buf.subarray(o, o + 32));
+  if (o + 64 > buf.length) return null;
+  const out: DecodedCreateEvent = {
+    mint: base58Encode(buf.subarray(o, o + 32)),
+    bondingCurve: base58Encode(buf.subarray(o + 32, o + 64)),
+  };
+
+  // Reserve tail: user(32) + creator(32) + timestamp(8), then four u64s.
+  const reservesAt = o + 128 + 8;
+  if (reservesAt + 32 <= buf.length) {
+    const reserves: CreateEventReserves = {
+      virtualTokenReserves: buf.readBigUInt64LE(reservesAt),
+      virtualSolReserves: buf.readBigUInt64LE(reservesAt + 8),
+      realTokenReserves: buf.readBigUInt64LE(reservesAt + 16),
+      tokenTotalSupply: buf.readBigUInt64LE(reservesAt + 24),
+    };
+    // Sanity: a curve with zero virtual reserves is not a plausible launch
+    // layout — omit rather than ship garbage downstream.
+    if (reserves.virtualTokenReserves > 0n && reserves.virtualSolReserves > 0n) {
+      out.reserves = reserves;
+    }
+  }
+  return out;
 }
 
 export type LaunchFeedMode = "logs" | "transactions";
@@ -93,6 +133,10 @@ export type LaunchFeedMode = "logs" | "transactions";
 export interface DetectedLaunch {
   mint: string;
   signature?: string;
+  /** Bonding-curve account address, when the CreateEvent carried it. */
+  bondingCurve?: string;
+  /** Initial curve reserves from the CreateEvent (real SOL = 0 at t=0). */
+  reserves?: CreateEventReserves;
 }
 
 /**
@@ -122,10 +166,12 @@ function detectFromLogs(msg: Record<string, unknown>): DetectedLaunch | null {
   const logs = Array.isArray(value.logs) ? (value.logs as string[]) : [];
   for (const line of logs) {
     if (typeof line !== "string" || !line.startsWith(PROGRAM_DATA_PREFIX)) continue;
-    const mint = decodeCreateEventMint(line.slice(PROGRAM_DATA_PREFIX.length));
-    if (mint) {
+    const decoded = decodeCreateEvent(line.slice(PROGRAM_DATA_PREFIX.length));
+    if (decoded) {
       return {
-        mint,
+        mint: decoded.mint,
+        bondingCurve: decoded.bondingCurve,
+        reserves: decoded.reserves,
         signature: typeof value.signature === "string" ? value.signature : undefined,
       };
     }
@@ -165,17 +211,47 @@ function readNotificationValue(msg: Record<string, unknown>): unknown {
 /**
  * Map a detected launch into the payload shape normalizeWebhook already consumes
  * (an enhanced-tx-like object): one non-WSOL token transfer for the mint, tagged
- * with the bonding-curve program id so the pump.fun adapter is selected. No raw
- * account is attached, so the normalizer produces a conservative baseline pool —
- * the floor gate and enrichment behave exactly as for any other webhook event.
+ * with the bonding-curve program id so the pump.fun adapter is selected.
+ *
+ * When the CreateEvent carried the initial reserves, we also attach the curve
+ * account in the standard 115-byte layout, rebuilt byte-for-byte from those
+ * on-chain event values (real SOL = 0 at the create instant — the honest value,
+ * not a stub). The EXISTING adapter decode then fills price/liquidity and the
+ * received_at stamps, so `decoded` and `real_liquidity_known` populate from log
+ * data alone, with zero RPC. Without reserves the payload stays account-free and
+ * the normalizer keeps its conservative baseline.
  */
 export function launchToWebhookPayload(launch: DetectedLaunch): unknown {
-  return {
+  const payload: Record<string, unknown> = {
     signature: launch.signature,
     tokenTransfers: [{ mint: launch.mint }],
     instructions: [{ programId: PUMP_FUN_BONDING_CURVE_PROGRAM }],
     meta: { source: "launch-feed" },
   };
+  if (launch.reserves && launch.bondingCurve) {
+    payload.poolAccount = {
+      pubkey: launch.bondingCurve,
+      owner: PUMP_FUN_BONDING_CURVE_PROGRAM,
+      data: synthesizeCurveAccount(launch.reserves),
+    };
+  }
+  return payload;
+}
+
+/** Rebuild a current-layout (115-byte) bonding-curve account from CreateEvent
+ *  reserves: vTok@8, vSol@16, realTok@24, realSol@32 (=0 at create), supply@40,
+ *  complete@48 (=0), quote_mint@83 zeroed (native SOL). Matches the shapes
+ *  PumpFunAdapter.decodeCurrentCurve reads. */
+function synthesizeCurveAccount(r: CreateEventReserves): string {
+  const buf = Buffer.alloc(115);
+  buf.writeBigUInt64LE(r.virtualTokenReserves, 8);
+  buf.writeBigUInt64LE(r.virtualSolReserves, 16);
+  buf.writeBigUInt64LE(r.realTokenReserves, 24);
+  buf.writeBigUInt64LE(0n, 32); // real SOL deposited: zero at the create instant
+  buf.writeBigUInt64LE(r.tokenTotalSupply, 40);
+  // complete = 0 (pre-migration) and quote_mint left as 32 zero bytes @83
+  // (all-zero pubkey = native SOL quote, which the adapter maps to WSOL).
+  return buf.toString("base64");
 }
 
 // --- dedupe (bounded, FIFO eviction) ----------------------------------------
@@ -248,6 +324,10 @@ export interface LaunchFeedContext {
   deduper: MintDeduper;
   limiter: TokenBucket;
   onLaunch: (payload: unknown) => Promise<void>;
+  /** Fired once per fresh (deduped) mint, BEFORE the forward rate limiter —
+   *  observation hooks (e.g. the yield tracker) must not lose launches to the
+   *  enrichment budget. Never fired for duplicates. */
+  onDetected?: (launch: DetectedLaunch) => void;
   log: (msg: string) => void;
   stats: LaunchFeedStats;
 }
@@ -274,6 +354,12 @@ export async function processLaunchMessage(
   if (!ctx.deduper.add(launch.mint)) {
     ctx.stats.deduped++;
     return "duplicate";
+  }
+
+  try {
+    ctx.onDetected?.(launch);
+  } catch (err) {
+    ctx.log(`[launch-feed] onDetected failed for ${launch.mint}: ${(err as Error).message}`);
   }
 
   // Cheap work is done; the per-mint RPC (enrichToken, maybe enrichLive) is the
@@ -305,6 +391,8 @@ export interface MinimalSocket {
 
 export interface LaunchFeedDeps {
   onLaunch: (payload: unknown) => Promise<void>;
+  /** Observation hook: fired once per fresh mint (see LaunchFeedContext). */
+  onDetected?: (launch: DetectedLaunch) => void;
   createSocket?: (url: string) => MinimalSocket;
   log?: (msg: string) => void;
 }
@@ -363,6 +451,7 @@ function startLaunchFeed(deps: LaunchFeedDeps): LaunchFeedHandle {
     deduper: new MintDeduper(),
     limiter: new TokenBucket(config.launchFeedRps, config.launchFeedRps),
     onLaunch: deps.onLaunch,
+    onDetected: deps.onDetected,
     log,
     stats: { detected: 0, deduped: 0, rateLimited: 0, forwarded: 0 },
   };

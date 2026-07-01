@@ -54,7 +54,9 @@ export async function normalizeWebhook(payload: unknown): Promise<MarketEvent[]>
     const adapter = findAdapter(t);
 
     const meta: Record<string, unknown> = {
-      source: "helius-webhook",
+      // Preserve an upstream-declared origin (e.g. "launch-feed"); default to
+      // the webhook source for stock Helius payloads.
+      source: t.meta?.source ?? "helius-webhook",
       signature: t.signature,
     };
 
@@ -234,4 +236,6 @@ interface HeliusEnhancedTx {
   // the stock Helius enhanced payload).
   accounts?: Array<{ pubkey: string; owner?: string; data?: string }>;
   poolAccount?: AccountData;
+  // Optional origin tag attached by an upstream producer (e.g. the launch feed).
+  meta?: { source?: string };
 }

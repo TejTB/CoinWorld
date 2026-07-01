@@ -59,6 +59,38 @@ describe("HeliusRpcClient — JSON-RPC over injected fetch (no network)", () => 
     expect(await rpc.getAccountInfo("NOPE")).toBeNull();
   });
 
+  it("getMultipleAccountsRaw requests base64 and maps to {owner, data} | null by index", async () => {
+    const fetchImpl = makeFetch({
+      getMultipleAccounts: (params: unknown) => {
+        const [addrs, opts] = params as [string[], { encoding: string }];
+        expect(opts.encoding).toBe("base64");
+        expect(addrs).toEqual(["CURVE_A", "GONE", "CURVE_B"]);
+        return {
+          value: [
+            { owner: "PUMP", data: ["AAEC", "base64"] },
+            null,
+            { owner: "PUMP", data: ["AwQF", "base64"] },
+          ],
+        };
+      },
+    });
+    const rpc = new HeliusRpcClient(URL, fetchImpl as unknown as typeof fetch);
+    const out = await rpc.getMultipleAccountsRaw(["CURVE_A", "GONE", "CURVE_B"]);
+    expect(out).toEqual([
+      { owner: "PUMP", data: "AAEC" },
+      null,
+      { owner: "PUMP", data: "AwQF" },
+    ]);
+    expect(fetchImpl).toHaveBeenCalledOnce(); // ONE round-trip for the whole batch
+  });
+
+  it("getMultipleAccountsRaw short-circuits an empty batch with zero calls", async () => {
+    const fetchImpl = makeFetch({});
+    const rpc = new HeliusRpcClient(URL, fetchImpl as unknown as typeof fetch);
+    expect(await rpc.getMultipleAccountsRaw([])).toEqual([]);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("getMultipleAccounts resolves each token account to its authority (or null)", async () => {
     const fetchImpl = makeFetch({
       getMultipleAccounts: () => ({

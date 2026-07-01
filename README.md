@@ -101,6 +101,12 @@ Two independent flags, both **OFF by default** and both requiring a Helius key:
 - **`LIVE_ENRICH=1`** — spend paid RPC to compute holder/cluster fields, but only
   for **floor-crossing** candidates (real liquidity ≥ `RiskConfig.min_liquidity_sol`),
   which is what keeps Helius credit usage bounded.
+- **`TRACK_YIELD=1`** — (needs `LIVE_FEED=1`) re-poll each detected launch's
+  bonding curve for a bounded window (`TRACK_WINDOW_MIN`, default 30m; cadence
+  `TRACK_POLL_S`, default 20s; cap `MAX_TRACKED`, default 300, oldest evicted)
+  to measure what fraction of launches ever cross the floor and how fast.
+  Polls are batched (≤100 curves per RPC call), terminal records land in the
+  engine's own append-only table, and `GET /yield` serves the report.
 
 For each floor-crossing mint the listener actively fetches the bonding-curve
 account and largest holders, applies the **non-holder exclusion filter** (so the

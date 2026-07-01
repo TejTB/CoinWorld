@@ -100,6 +100,29 @@ class DecisionRow(Base):
     at_ts: Mapped[float] = mapped_column(Float)
 
 
+class YieldRow(Base):
+    """Curve-yield observation (Sprint 02b-pre): one row per tracked launch,
+    appended when its tracking window reaches a terminal state. Deliberately
+    its own table — the decisions/funnel audit trail is untouched."""
+
+    __tablename__ = "yield_observations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mint: Mapped[str] = mapped_column(String, index=True)
+    bonding_curve: Mapped[str] = mapped_column(String)
+    detected_at_ts: Mapped[float] = mapped_column(Float)
+    polls: Mapped[int] = mapped_column(Integer)
+    max_liquidity_sol: Mapped[float] = mapped_column(Float)
+    crossed: Mapped[int] = mapped_column(Integer)  # 0/1
+    age_at_cross_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    migrated: Mapped[int] = mapped_column(Integer)  # 0/1
+    terminal_reason: Mapped[str] = mapped_column(String, index=True)
+    samples_json: Mapped[str] = mapped_column(Text, default="[]")
+
+
+# Terminal reasons whose windows never completed — kept OUT of yield denominators.
+_CENSORED_REASONS = ("evicted", "shutdown")
+
+
 @dataclass
 class StoreState:
     open_positions: list[Position]
@@ -263,6 +286,104 @@ class Store:
                 for i in range(index[r.stage] + 1):
                     counts[FUNNEL_STAGES[i]] += 1
         return counts
+
+    # ---- Curve-yield observations (append-only, own table) -----------------
+    def record_yield(
+        self,
+        *,
+        mint: str,
+        bonding_curve: str,
+        detected_at: float,
+        polls: int,
+        max_liquidity_sol: float,
+        crossed: bool,
+        age_at_cross_s: float | None,
+        migrated: bool,
+        terminal_reason: str,
+        samples: list[dict] | None = None,
+    ) -> None:
+        with Session(self.engine) as s:
+            s.add(
+                YieldRow(
+                    mint=mint,
+                    bonding_curve=bonding_curve,
+                    detected_at_ts=detected_at,
+                    polls=polls,
+                    max_liquidity_sol=max_liquidity_sol,
+                    crossed=int(bool(crossed)),
+                    age_at_cross_s=age_at_cross_s,
+                    migrated=int(bool(migrated)),
+                    terminal_reason=terminal_reason,
+                    samples_json=json.dumps(samples or []),
+                )
+            )
+            s.commit()
+
+    def yield_report(self) -> dict:
+        """The Sprint 02b-pre number: of tracked launches whose window ran to a
+        true terminal, what fraction crossed the floor and how fast. Censored
+        observations (evicted/shutdown) are counted but excluded from every
+        denominator — a window that never finished can't vote."""
+        with Session(self.engine) as s:
+            rows = list(s.scalars(select(YieldRow)))
+
+        n = len(rows)
+        censored = [r for r in rows if r.terminal_reason in _CENSORED_REASONS]
+        completed = [r for r in rows if r.terminal_reason not in _CENSORED_REASONS]
+        crossed = [r for r in completed if r.crossed]
+        ages = sorted(
+            r.age_at_cross_s for r in crossed if r.age_at_cross_s is not None
+        )
+
+        def _pct(part: int) -> float | None:
+            return round(100.0 * part / len(completed), 2) if completed else None
+
+        def _nearest_rank(p: float) -> float:
+            # nearest-rank percentile over the sorted ages (ages is non-empty here)
+            import math
+
+            idx = max(0, math.ceil(p * len(ages)) - 1)
+            return ages[idx]
+
+        return {
+            "n_tracked": n,
+            "n_censored": len(censored),
+            "n_completed": len(completed),
+            "crossed_n": len(crossed),
+            "crossed_pct_of_completed": _pct(len(crossed)),
+            "age_at_cross_s": (
+                {
+                    "p25": _nearest_rank(0.25),
+                    "p50": _nearest_rank(0.50),
+                    "p75": _nearest_rank(0.75),
+                }
+                if ages
+                else None
+            ),
+            "migrated_n": sum(1 for r in completed if r.terminal_reason == "migrated"),
+            "closed_n": sum(1 for r in completed if r.terminal_reason == "closed"),
+            "window_expired_n": sum(
+                1 for r in completed if r.terminal_reason == "window_expired"
+            ),
+        }
+
+    def load_yield_observations(self) -> list[dict]:
+        with Session(self.engine) as s:
+            return [
+                {
+                    "mint": r.mint,
+                    "bonding_curve": r.bonding_curve,
+                    "detected_at": r.detected_at_ts,
+                    "polls": r.polls,
+                    "max_liquidity_sol": r.max_liquidity_sol,
+                    "crossed": bool(r.crossed),
+                    "age_at_cross_s": r.age_at_cross_s,
+                    "migrated": bool(r.migrated),
+                    "terminal_reason": r.terminal_reason,
+                    "samples": json.loads(r.samples_json),
+                }
+                for r in s.scalars(select(YieldRow).order_by(YieldRow.id))
+            ]
 
     def load_decisions(self) -> list[dict]:
         with Session(self.engine) as s:

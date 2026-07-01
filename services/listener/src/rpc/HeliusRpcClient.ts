@@ -96,6 +96,22 @@ export class HeliusRpcClient implements SolanaRpc, HolderRpc {
     });
   }
 
+  // --- Yield tracker: batched RAW (base64) account fetch. One JSON-RPC call
+  // per <=100 addresses — this is what keeps curve re-polling ~100x cheaper
+  // than per-mint getAccountInfo. Returns {owner, data} or null, index-aligned
+  // with the input addresses. ---
+  async getMultipleAccountsRaw(
+    addresses: string[],
+  ): Promise<({ owner: string; data: string } | null)[]> {
+    if (addresses.length === 0) return [];
+    const result = await this.call<{
+      value: ({ owner: string; data: [string, string] } | null)[];
+    }>("getMultipleAccounts", [addresses, { encoding: "base64" }]);
+    return (result.value ?? []).map((acc) =>
+      acc ? { owner: acc.owner, data: acc.data[0] } : null,
+    );
+  }
+
   // --- SolanaRpc: signatures for an address (newest-first) ---
   async getSignaturesForAddress(
     address: string,
