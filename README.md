@@ -81,16 +81,34 @@ cp .env.example .env
 # 2. Start the engine API (serves /state and the funnel report)
 cd engine && uvicorn coinworld.api:app --port 8000
 
-# 3. Start the listener with live enrichment enabled (separate terminal)
-cd services/listener && LIVE_ENRICH=1 npm run dev
+# 3. Start the listener with the live launch feed + enrichment enabled.
+#    The listener reads process.env directly (no dotenv), so EXPORT the .env
+#    into the shell first — this is the operator's env-loading step:
+cd services/listener
+set -a; . ../../.env; set +a          # export HELIUS_API_KEY etc. into the env
+LIVE_FEED=1 LIVE_ENRICH=1 npm run dev
 ```
 
-Live enrichment only fires for **floor-crossing** candidates (real liquidity ≥
-`RiskConfig.min_liquidity_sol`), which is what keeps Helius credit usage bounded.
-For each such mint the listener actively fetches the bonding-curve account and
-largest holders, applies the **non-holder exclusion filter** (so the bonding-curve
-reserve isn't mistaken for a 90% whale), runs the funder-cluster walk (behind the
-confidence gate), and forwards a fully-stamped event.
+Two independent flags, both **OFF by default** and both requiring a Helius key:
+
+- **`LIVE_FEED=1`** — subscribe to real pump.fun launches over a Helius
+  WebSocket and push each one through the *same* intake path as an inbound
+  webhook. This is what makes the funnel's `detected` stage populate from live
+  flow. With it unset the listener is a pure receiver (HTTP intake only), exactly
+  as before. The feed logs its active subscription mode at startup (`logs` by
+  default, or `transactions` via `LAUNCH_FEED_MODE=transactions` on a paid plan)
+  and rate-limits outbound RPC to `LAUNCH_FEED_RPS` admissions/sec (default 5).
+- **`LIVE_ENRICH=1`** — spend paid RPC to compute holder/cluster fields, but only
+  for **floor-crossing** candidates (real liquidity ≥ `RiskConfig.min_liquidity_sol`),
+  which is what keeps Helius credit usage bounded.
+
+For each floor-crossing mint the listener actively fetches the bonding-curve
+account and largest holders, applies the **non-holder exclusion filter** (so the
+bonding-curve reserve isn't mistaken for a 90% whale), runs the funder-cluster
+walk (behind the confidence gate), and forwards a fully-stamped event. A launch
+feed that detects launches but finds **zero floor-crossers is a correct result**,
+not a failure — most fresh launches sit far below the liquidity floor, and the
+gates are never loosened to force one through.
 
 The **funnel report** — how many observed launches reached each stage
 (`detected → … → liveness_complete → score_banded`) — is produced by
