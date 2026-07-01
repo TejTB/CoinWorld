@@ -1,0 +1,107 @@
+{
+  "fixture_status": "REAL_CAPTURE",
+  "description": "PumpSwap (pump AMM) Pool account, captured live from public mainnet RPC. NOTE: this particular pool has base_mint=WSOL (a reverse/SOL-base pool) and LP is NOT burned (user-style pool), so it demonstrates struct layout + the NON-burned LP case.",
+  "network": "mainnet-beta",
+  "captured_at_utc": "2026-06-30T17:51:50.035171+00:00",
+  "slot": 429926313,
+  "pubkey": "ADVmfqvrCpUfJo8L3AZrALMKbMjB6rv3o8FURPhotMpu",
+  "owner_program": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+  "amm_program_id": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+  "account_discriminator": [
+    241,
+    154,
+    109,
+    4,
+    17,
+    177,
+    109,
+    188
+  ],
+  "data_base64": "8ZptBBGxbbz/AABke01S8PShSPbCnTPn4WKmSAppljKW8lbxOQ80p+FrYwabiFf+q4GE+2h/Y0YYwDXaxDncGus7VZig8AAAAAABggkC1WFYY0y7oO7EhOckLk62q3tu8nQsKuIqbJB3eVJJiyIYc7uI5zfDYOBT1KMDSiJGtgOU4Zgj8AO3fGdbbW9Y0kfmbb0UlmfxCyXH/yvAiuiDtk2HYG8morb00BXCBt5cl17l9KGOh+h7BsxHItTZJhRFeotaCH7Cqhwk6IYzu8LjjCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+  "data_len": 301,
+  "field_offsets": {
+    "discriminator": {
+      "offset": 0,
+      "size": 8
+    },
+    "pool_bump": {
+      "offset": 8,
+      "size": 1
+    },
+    "index": {
+      "offset": 9,
+      "size": 2
+    },
+    "creator": {
+      "offset": 11,
+      "size": 32
+    },
+    "base_mint": {
+      "offset": 43,
+      "size": 32
+    },
+    "quote_mint": {
+      "offset": 75,
+      "size": 32
+    },
+    "lp_mint": {
+      "offset": 107,
+      "size": 32
+    },
+    "pool_base_token_account": {
+      "offset": 139,
+      "size": 32
+    },
+    "pool_quote_token_account": {
+      "offset": 171,
+      "size": 32
+    },
+    "lp_supply": {
+      "offset": 203,
+      "size": 8
+    },
+    "coin_creator": {
+      "offset": 211,
+      "size": 32
+    },
+    "is_mayhem_mode": {
+      "offset": 243,
+      "size": 1
+    },
+    "is_cashback_coin": {
+      "offset": 244,
+      "size": 1
+    }
+  },
+  "decoded": {
+    "pool_bump": 255,
+    "index": 0,
+    "creator": "7mEpVDKiEow8S7EotJCyyUBEZCicDBhmJNKXKRT2cuwG",
+    "base_mint": "So11111111111111111111111111111111111111112",
+    "quote_mint": "9kbyGZegjWaAyyrBJrwiEzDDjDtcbsNdHYVBFzuyYF6Z",
+    "lp_mint": "5x5p6g3K3imBV1VLsLbGfSdCjUFCcXxoDom56TkjSkXn",
+    "pool_base_token_account": "8Veotz4ZTCU1wA9RJnseoj3SRo9wYTWYsuZ8H2wCF1Dj",
+    "pool_quote_token_account": "Tp72pGKHhm1B3J5VYKwHCregvhaiD5zq2Qzkkz7Rdim",
+    "lp_supply": 48983628233523,
+    "coin_creator": "11111111111111111111111111111111",
+    "is_mayhem_mode": false,
+    "is_cashback_coin": false,
+    "_struct_end": 245,
+    "_len": 301
+  },
+  "lp_mint_account": {
+    "mint": "5x5p6g3K3imBV1VLsLbGfSdCjUFCcXxoDom56TkjSkXn",
+    "supply": "48983628233423",
+    "decimals": 9,
+    "mint_authority": "ADVmfqvrCpUfJo8L3AZrALMKbMjB6rv3o8FURPhotMpu",
+    "freeze_authority": null,
+    "lp_burned_pct_estimate": 0.0,
+    "lp_burned_note": "supply>0 and mint_authority==pool PDA => LP NOT burned. A canonically MIGRATED pump pool burns 100% of LP: detect via lp_mint.supply==0 (or LP held by incinerator 1nc1nerator11111111111111111111111111111111)."
+  },
+  "notes": [
+    "Pool struct = 245 bytes; on-chain account is 301 bytes (trailing reserved padding).",
+    "Pool PDA seeds: ['pool', index(u16 LE), creator, base_mint, quote_mint] under AMM program.",
+    "price_sol = (quote_reserve/10^quote_dec)/(base_reserve/10^base_dec) using the token-account balances of pool_quote_token_account and pool_base_token_account (NOT stored in Pool struct).",
+    "liquidity_sol = SOL-side token account balance / 1e9 (here SOL is the BASE side)."
+  ]
+}

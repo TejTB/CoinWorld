@@ -1,0 +1,83 @@
+{
+  "fixture_status": "DOCUMENTED_SHAPE",
+  "description": "Hand-written sample mirroring a Helius ENHANCED-transaction webhook payload for a pump.fun token create. Helius delivers an ARRAY of enhanced-tx objects per POST. Field shape verified against Helius enhanced-transactions docs; account/mint values are taken from the REAL create tx in pumpfun_create_tx.json (signature 2Ln77...). NOTE: Helius enhanced parser historically labels pump.fun creates with type='CREATE' OR (more reliably for routing) leaves source='PUMP_FUN' / falls back to 'UNKNOWN' while still populating instructions[].programId. The robust router key is instructions[].programId == '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P' AND the pump program log 'Instruction: CreateV2' (Helius surfaces program logs separately; enhanced webhooks expose instructions+innerInstructions). Do NOT rely on the 'exactly one non-SOL mint' heuristic.",
+  "_routing_notes": {
+    "reliable_create_signal": "instructions[] or innerInstructions[].instructions[] where programId == 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P and instruction data decodes to the CreateV2 (or legacy Create) discriminator",
+    "source_field": "Helius sets source to a known DEX/protocol enum when recognized (e.g. PUMP_FUN, PUMP_AMM/ PumpSwap, RAYDIUM). When source=='PUMP_FUN' you can fast-path; when source=='UNKNOWN' fall back to program-id scan.",
+    "type_field": "Enhanced type enum (e.g. CREATE, SWAP, TRANSFER, TOKEN_MINT, UNKNOWN). Pump creates may arrive as CREATE or UNKNOWN depending on parser coverage; never trust type alone.",
+    "new_mint_extraction": "The created mint = account[0] of the pump CreateV2 instruction (also appears in tokenTransfers[].mint and accountData[].tokenBalanceChanges[].mint as the non-WSOL mint).",
+    "token_2022_caveat": "Current pump.fun mints are Token-2022 (tokenStandard reflects this); accountData tokenBalanceChanges still carry the mint."
+  },
+  "payload": [
+    {
+      "type": "CREATE",
+      "source": "PUMP_FUN",
+      "signature": "2Ln7739vsuqEjUMXcbEBKGEP3aXJiq62v7C6jPe1UjbMBB8YDyFHz87tQ6YQbRTSnjzVMdvFXhgaa9AJBZ1m2jYt",
+      "slot": 429925733,
+      "timestamp": 1782841661,
+      "fee": 5000,
+      "feePayer": "5wPCEZXmyVzqEa3CSj9ucEAcbfP5ic9Ff7npgTkszMZa",
+      "description": "5wPCEZ... created token JBhYL7...pump on PUMP_FUN",
+      "nativeTransfers": [
+        {
+          "fromUserAccount": "5wPCEZXmyVzqEa3CSj9ucEAcbfP5ic9Ff7npgTkszMZa",
+          "toUserAccount": "aBa1mXjQ5ToPPRUF5SSM1WFeXGfFNPH4DrBUig5jWWw",
+          "amount": 13851440
+        }
+      ],
+      "tokenTransfers": [
+        {
+          "fromUserAccount": "aBa1mXjQ5ToPPRUF5SSM1WFeXGfFNPH4DrBUig5jWWw",
+          "toUserAccount": "5wPCEZXmyVzqEa3CSj9ucEAcbfP5ic9Ff7npgTkszMZa",
+          "fromTokenAccount": "",
+          "toTokenAccount": "3jqWGmdxQooYmRv6wfH4jCLqFpb9jwwjYFxio3iUvMW6",
+          "tokenAmount": 0,
+          "mint": "JBhYL7gKFzsBj2mLyDNpH86xKPFtUpfQmXi7jHhupump",
+          "tokenStandard": "Fungible"
+        }
+      ],
+      "accountData": [
+        {
+          "account": "5wPCEZXmyVzqEa3CSj9ucEAcbfP5ic9Ff7npgTkszMZa",
+          "nativeBalanceChange": -15851440,
+          "tokenBalanceChanges": []
+        },
+        {
+          "account": "aBa1mXjQ5ToPPRUF5SSM1WFeXGfFNPH4DrBUig5jWWw",
+          "nativeBalanceChange": 13851440,
+          "tokenBalanceChanges": [
+            {
+              "userAccount": "aBa1mXjQ5ToPPRUF5SSM1WFeXGfFNPH4DrBUig5jWWw",
+              "tokenAccount": "4wTV1YmiEkRvAtNtsSGPtUrqRYQMe5SKy2uB4Jjaxnjf",
+              "mint": "JBhYL7gKFzsBj2mLyDNpH86xKPFtUpfQmXi7jHhupump",
+              "rawTokenAmount": {
+                "tokenAmount": "1000000000000000",
+                "decimals": 6
+              }
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        {
+          "programId": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+          "accounts": [
+            "JBhYL7gKFzsBj2mLyDNpH86xKPFtUpfQmXi7jHhupump",
+            "TSLvdd1pWpHVjahSpsvCXUbgwsL3JAcvokwaKt1eokM",
+            "aBa1mXjQ5ToPPRUF5SSM1WFeXGfFNPH4DrBUig5jWWw",
+            "3jqWGmdxQooYmRv6wfH4jCLqFpb9jwwjYFxio3iUvMW6",
+            "4wTV1YmiEkRvAtNtsSGPtUrqRYQMe5SKy2uB4Jjaxnjf",
+            "5wPCEZXmyVzqEa3CSj9ucEAcbfP5ic9Ff7npgTkszMZa",
+            "11111111111111111111111111111111",
+            "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+          ],
+          "data": "316VVu78WHVmdFLWgFZKj8Sk...CreateV2-base58-args",
+          "innerInstructions": []
+        }
+      ],
+      "events": {}
+    }
+  ]
+}

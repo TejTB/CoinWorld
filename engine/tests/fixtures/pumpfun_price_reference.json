@@ -1,0 +1,32 @@
+{
+  "fixture_status": "REAL_CAPTURE_WITH_EXTERNAL_PRICE_REFERENCE",
+  "description": "Live pump.fun bonding curve (complete=false) captured for the price-oracle acceptance test. external_reference.price_native is Dexscreener's independently-indexed price (NOT computed by CoinWorld's adapter), captured alongside the raw account.",
+  "network": "mainnet-beta",
+  "rpc": "https://api.mainnet-beta.solana.com",
+  "mint": "9c2LtAAzcJiLh7Do4m6F5p1SsUKUAeAvb48T4gBKpump",
+  "pubkey": "EanFgSfaA9JwqFYh8TZYJiipRCNKHX68ddwbSxebL9e9",
+  "owner_program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+  "slot": 429941034,
+  "data_base64": "F7f4N2DYrGBw0Tr3M80BAC5aoscOAAAAcDkoq6LOAAAurn7LBwAAAACAxqR+jQMAAI3fL7X626MG54QB1JNc9H8cK94X5SJSlXMoz9zeHX0/AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+  "data_len": 151,
+  "external_reference": {
+    "source": "dexscreener",
+    "dex_id": "pumpfun",
+    "pair_address": "EanFgSfaA9JwqFYh8TZYJiipRCNKHX68ddwbSxebL9e9",
+    "url": "https://dexscreener.com/solana/eanfgsfaa9jwqfyh8tzyjiiprcnkhx68ddwbsxebl9e9",
+    "price_native_sol": 1.226e-07,
+    "note": "price of 1 token in SOL, computed by Dexscreener's indexer from on-chain state; independent of our decode formula"
+  },
+  "reserves_onchain_decoded": {
+    "virtual_quote_lamports": 63478848046,
+    "real_quote_lamports": 33478848046,
+    "virtual_token": 507098051563888,
+    "real_token": 227198051563888,
+    "liquidity_sol_real": 33.478848046,
+    "liquidity_sol_virtual_DO_NOT_USE": 63.478848046,
+    "price_sol_decoded": 1.251806191134664e-07
+  },
+  "capture_match": {
+    "decoded_over_external_ratio": 1.0210490955421403
+  }
+}

@@ -3,6 +3,27 @@ from coinworld.config import Settings
 from coinworld.models import PoolInfo, TokenInfo
 
 
+# A simulated launch worth entering: clean on-chain, plus the narrative/social/
+# chart/cluster analytics a real listener would supply. Without these the
+# scorecard correctly parks a coin in AVOID (multiplier 0) and never enters.
+_TRADEABLE_META = {
+    "market_cap_sol": 400.0,
+    "unique_buyers": 80,
+    "buy_count": 50,
+    "sell_count": 50,
+    "chart": "higher_low",
+    "meme_strength": 0.8,
+    "social_organic": 0.7,
+    "market_risk_on": True,
+    "cluster": {
+        "same_source_cluster_pct": 0.0,
+        "fresh_top_wallet_ratio": 0.0,
+        "repeat_wallet_ratio": 0.0,
+        "confidence": 0.9,
+    },
+}
+
+
 def _episode(mint: str, entry_px: float, path: list[float]) -> Episode:
     return Episode(
         token=TokenInfo(
@@ -15,6 +36,7 @@ def _episode(mint: str, entry_px: float, path: list[float]) -> Episode:
             lp_burned_pct=1.0, price_sol=entry_px,
         ),
         price_path=path,
+        meta=dict(_TRADEABLE_META),
     )
 
 

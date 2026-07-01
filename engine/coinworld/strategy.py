@@ -16,9 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .models import (
-    MarketEvent,
     Position,
-    RiskReport,
     Signal,
     SignalAction,
 )
@@ -26,17 +24,20 @@ from .models import (
 
 @dataclass(frozen=True)
 class StrategyConfig:
-    # --- Entry ---
-    min_risk_score: float = 0.6  # only enter tokens at/above this risk score
-    base_size_sol: float = 0.1  # nominal notional before confidence scaling
-    # Confidence scales size between [min_size_frac, 1.0] * base_size_sol.
-    min_size_frac: float = 0.3
+    # --- Entry sizing base ---
+    # The scorecard band (see scorecard.BAND_SIZE_MULTIPLIER) scales this base
+    # notional; entry decisioning itself now lives in the scorecard, not here.
+    base_size_sol: float = 0.1
 
     # --- Exit: take-profit ladder (multiple_of_entry, fraction_to_sell) ---
+    # Sums to 75% sold across the three rungs ON PURPOSE: the remaining 25% is a
+    # "moonbag" left to ride the fat tail, managed by the trailing stop. This is
+    # the asymmetric-risk design (bank the bulk, keep a slice exposed to the rare
+    # 10-100x). Do NOT "fix" this to sum to 100% — see docs/STRATEGY.md.
     take_profit_ladder: tuple[tuple[float, float], ...] = (
         (1.5, 0.25),  # +50% -> sell 25%
         (2.0, 0.25),  # +100% -> sell another 25%
-        (4.0, 0.25),  # +300% -> sell another 25%
+        (4.0, 0.25),  # +300% -> sell another 25% (25% moonbag rides on)
     )
     # --- Exit: stops ---
     stop_loss_pct: float = 0.35  # exit if down 35% from entry
@@ -55,38 +56,6 @@ class Strategy:
     def __init__(self, cfg: StrategyConfig | None = None):
         self.cfg = cfg or StrategyConfig()
         self.ladder_progress: dict[str, int] = {}
-
-    # ---- Entries ----------------------------------------------------------
-    def evaluate_entry(
-        self, event: MarketEvent, risk: RiskReport
-    ) -> Signal | None:
-        """Decide whether to open a position from a fresh market event."""
-        if not risk.passed:
-            return None
-        if risk.score < self.cfg.min_risk_score:
-            return Signal(
-                action=SignalAction.HOLD,
-                mint=event.token.mint,
-                reason=f"risk score {risk.score:.2f} < {self.cfg.min_risk_score:.2f}",
-            )
-
-        pool = event.pool
-        if pool is None or not pool.price_sol:
-            return None  # need a price to size and enter
-
-        # Confidence is driven primarily by risk quality here; momentum/social
-        # signals can be folded in later as additional multiplicative factors.
-        confidence = _scale(risk.score, lo=self.cfg.min_risk_score, hi=1.0)
-        size_frac = self.cfg.min_size_frac + (1 - self.cfg.min_size_frac) * confidence
-        size_sol = round(self.cfg.base_size_sol * size_frac, 6)
-
-        return Signal(
-            action=SignalAction.BUY,
-            mint=event.token.mint,
-            confidence=round(confidence, 4),
-            size_sol=size_sol,
-            reason=f"passed risk (score {risk.score:.2f}); conf {confidence:.2f}",
-        )
 
     # ---- Exits ------------------------------------------------------------
     def manage_position(
@@ -139,9 +108,3 @@ class Strategy:
             confidence=frac,  # reuse confidence field to carry sell fraction
             reason=reason,
         )
-
-
-def _scale(x: float, lo: float, hi: float) -> float:
-    if hi <= lo:
-        return 1.0
-    return max(0.0, min(1.0, (x - lo) / (hi - lo)))

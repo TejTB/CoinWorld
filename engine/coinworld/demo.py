@@ -9,8 +9,23 @@ from __future__ import annotations
 
 from .backtest import Episode, run_backtest
 from .config import Settings
-from .models import PoolInfo, TokenInfo
-from .risk import evaluate_token
+from .models import EventType, MarketEvent, PoolInfo, TokenInfo
+from .scorecard import score_coin
+from .score_inputs import build_score_inputs
+
+# The narrative/social/chart/cluster analytics a real listener would attach for a
+# launch worth entering. Without these the scorecard parks a coin in AVOID
+# (multiplier 0) — see scorecard.py. Rugs omit it: they hard-fail the risk gate
+# regardless, so no analytics could rescue them.
+_TRADEABLE_META = {
+    "market_cap_sol": 400.0, "unique_buyers": 80, "buy_count": 50, "sell_count": 50,
+    "chart": "higher_low", "meme_strength": 0.8, "social_organic": 0.7,
+    "market_risk_on": True,
+    "cluster": {
+        "same_source_cluster_pct": 0.0, "fresh_top_wallet_ratio": 0.0,
+        "repeat_wallet_ratio": 0.0, "confidence": 0.9,
+    },
+}
 
 
 def _tok(mint: str, **kw) -> TokenInfo:
@@ -32,11 +47,14 @@ def _pool(mint: str, px: float, **kw) -> PoolInfo:
 def build_episodes() -> list[Episode]:
     return [
         # Clean winner: 6x runup then fade — ladder + trailing stop bank gains.
-        Episode(_tok("MOON1"), _pool("MOON1", 1.0), [1, 1.6, 2.2, 3.5, 5, 6, 4, 2.5]),
+        Episode(_tok("MOON1"), _pool("MOON1", 1.0), [1, 1.6, 2.2, 3.5, 5, 6, 4, 2.5],
+                meta=dict(_TRADEABLE_META)),
         # Clean winner, modest.
-        Episode(_tok("RISE1"), _pool("RISE1", 1.0), [1, 1.3, 1.6, 2.0, 1.5, 1.7]),
+        Episode(_tok("RISE1"), _pool("RISE1", 1.0), [1, 1.3, 1.6, 2.0, 1.5, 1.7],
+                meta=dict(_TRADEABLE_META)),
         # Loser: stop-loss caps the bleed.
-        Episode(_tok("DUMP1"), _pool("DUMP1", 1.0), [1, 0.85, 0.7, 0.55, 0.4]),
+        Episode(_tok("DUMP1"), _pool("DUMP1", 1.0), [1, 0.85, 0.7, 0.55, 0.4],
+                meta=dict(_TRADEABLE_META)),
         # RUG: mint authority still active -> risk filter rejects, never entered.
         Episode(
             _tok("RUG01", mint_authority="Auth1111111111111111111111111111111111111111"),
@@ -60,11 +78,18 @@ def main() -> None:
     print("=" * 64)
     print("  CoinWorld — risk filter + strategy demo (PAPER, no network)")
     print("=" * 64)
-    print("\nRisk screening:")
+    print("\nScorecard screening (the real entry gate):")
     for ep in episodes:
-        r = evaluate_token(ep.token, ep.pool)
-        verdict = "ENTER " if r.passed else "REJECT"
-        print(f"  [{verdict}] {ep.token.mint:7s} score={r.score:.2f} :: {r.reasons[0]}")
+        event = MarketEvent(
+            type=EventType.POOL_CREATED, token=ep.token, pool=ep.pool, meta=ep.meta
+        )
+        card = score_coin(build_score_inputs(event, ep.pool, ep.meta))
+        verdict = "ENTER " if card.tradeable else "REJECT"
+        why = card.red_flags[0] if card.red_flags else f"band {card.band.value}"
+        print(
+            f"  [{verdict}] {ep.token.mint:7s} {card.total:5.1f}/100 "
+            f"{card.band.value:8s} :: {why}"
+        )
 
     res = run_backtest(episodes, settings)
     print("\nBacktest result (paper):")
