@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Float, Integer, String, Text, create_engine, delete, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
+from .funnel import FUNNEL_STAGES
 from .models import Fill, Position, PositionStatus
 
 
@@ -94,6 +95,8 @@ class DecisionRow(Base):
     breakdown_json: Mapped[str] = mapped_column(Text, default="{}")
     execution_mode: Mapped[str | None] = mapped_column(String, nullable=True)
     execution_mode_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stage: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    missing_fields_json: Mapped[str] = mapped_column(Text, default="[]")
     at_ts: Mapped[float] = mapped_column(Float)
 
 
@@ -217,6 +220,8 @@ class Store:
         execution_mode: str | None,
         execution_mode_reason: str | None,
         at_ts: float,
+        stage: str | None = None,
+        missing_fields: list[str] | None = None,
     ) -> None:
         card = card or {}
         with Session(self.engine) as s:
@@ -235,10 +240,29 @@ class Store:
                     breakdown_json=json.dumps(card.get("breakdown", {})),
                     execution_mode=execution_mode,
                     execution_mode_reason=execution_mode_reason,
+                    stage=stage,
+                    missing_fields_json=json.dumps(missing_fields or []),
                     at_ts=at_ts,
                 )
             )
             s.commit()
+
+    def funnel_report(self) -> dict[str, int]:
+        """Cumulative "reached at least this stage" counts across all decisions.
+
+        Every launch increments each stage up to and including the furthest it
+        reached, so ``report[stage]`` is the count of launches that got at least
+        that far — a strictly non-increasing funnel from ``detected`` onward.
+        """
+        counts = {s: 0 for s in FUNNEL_STAGES}
+        index = {s: i for i, s in enumerate(FUNNEL_STAGES)}
+        with Session(self.engine) as s:
+            for r in s.scalars(select(DecisionRow)):
+                if r.stage is None or r.stage not in index:
+                    continue
+                for i in range(index[r.stage] + 1):
+                    counts[FUNNEL_STAGES[i]] += 1
+        return counts
 
     def load_decisions(self) -> list[dict]:
         with Session(self.engine) as s:
@@ -256,6 +280,8 @@ class Store:
                         "breakdown": json.loads(r.breakdown_json),
                         "execution_mode": r.execution_mode,
                         "execution_mode_reason": r.execution_mode_reason,
+                        "stage": r.stage,
+                        "missing_fields": json.loads(r.missing_fields_json),
                     }
                 )
             return out

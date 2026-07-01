@@ -1,12 +1,32 @@
 import { config } from "./config.js";
 import { enrichToken } from "./helius.js";
-import type { MarketEvent, PoolInfo } from "./types.js";
+import type { MarketEvent, PoolInfo, TokenInfo } from "./types.js";
 import type { AccountData, PoolAdapter } from "./adapters/PoolAdapter.js";
 import { PumpFunAdapter } from "./adapters/PumpFunAdapter.js";
 import { RaydiumAdapter } from "./adapters/RaydiumAdapter.js";
+import { enrichLive, type EnrichRpc } from "./analytics/enrichLive.js";
+import { HeliusRpcClient } from "./rpc/HeliusRpcClient.js";
 
 // Per-DEX pool decoders, selected by program id (see findAdapter).
 const ADAPTERS: PoolAdapter[] = [new PumpFunAdapter(), new RaydiumAdapter()];
+
+// The real-liquidity floor (SOL). Live holder/cluster enrichment only runs once
+// a pool has crossed it — mirrors the engine's min_liquidity_sol so we never
+// spend paid RPC on sub-floor dust. See engine RiskConfig.
+export const REAL_LIQUIDITY_FLOOR = 5.0;
+
+// Lazily-constructed live RPC client (only when liveEnrich is enabled). An
+// injectable override keeps this testable with a mocked rpc and no network.
+let _liveRpc: EnrichRpc | null = null;
+let _liveRpcOverride: EnrichRpc | null = null;
+export function __setLiveRpcForTest(rpc: EnrichRpc | null): void {
+  _liveRpcOverride = rpc;
+  _liveRpc = null;
+}
+function getLiveRpc(): EnrichRpc {
+  if (_liveRpcOverride) return _liveRpcOverride;
+  return (_liveRpc ??= new HeliusRpcClient(config.heliusRpcUrl));
+}
 
 // Pool fields a decoder may fill. Each one that the adapter actually fills
 // gets a received_at timestamp recorded in event.meta.
@@ -78,9 +98,29 @@ export async function normalizeWebhook(payload: unknown): Promise<MarketEvent[]>
       pool = baseLinePool(t, mint);
     }
 
+    const token: TokenInfo = { mint, ...enrichment };
+
+    // LIVE ENRICHMENT (default OFF). Only when explicitly enabled AND the pool
+    // has crossed the real-liquidity floor do we spend paid RPC to produce the
+    // honest holder-concentration + funder-cluster fields. Never breaks the
+    // default path: any failure is swallowed and the event ships as-is.
+    if (config.liveEnrich && (pool.liquidity_sol ?? 0) >= REAL_LIQUIDITY_FLOOR) {
+      try {
+        const frag = await enrichLive(mint, getLiveRpc(), { live: true });
+        Object.assign(token, frag.token);
+        if (frag.meta.received_at) {
+          const prior = (meta.received_at as Record<string, number>) ?? {};
+          meta.received_at = { ...prior, ...frag.meta.received_at };
+        }
+        if (frag.meta.cluster) meta.cluster = frag.meta.cluster;
+      } catch (err) {
+        console.error(`[listener] enrichLive(${mint}) failed:`, (err as Error).message);
+      }
+    }
+
     events.push({
       type: "pool_created",
-      token: { mint, ...enrichment },
+      token,
       pool,
       meta,
     });

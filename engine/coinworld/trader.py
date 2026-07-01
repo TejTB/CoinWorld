@@ -32,6 +32,8 @@ from .models import (
     Position,
     SignalAction,
 )
+from .funnel import compute_stage
+from .liveness import LivenessReport
 from .portfolio import Portfolio, RiskCapBreach
 from .risk import RiskConfig
 from .scorecard import BAND_SIZE_MULTIPLIER, ScoreCard, score_coin
@@ -57,6 +59,8 @@ class ActionLog:
     card: ScoreCard | None = None
     execution_mode: str | None = None
     execution_mode_reason: str | None = None
+    stage: str | None = None  # furthest funnel stage reached (see funnel.py)
+    missing_fields: list[str] = field(default_factory=list)
 
 
 class Trader:
@@ -96,10 +100,22 @@ class Trader:
             )
             return tick or ActionLog("skip", event.token.mint, "price tick, no position")
 
+        # Score, then stamp liveness + the furthest funnel stage ONCE per event so
+        # every decision row records how far this launch got and why it stalled.
         card = score_coin(build_score_inputs(event, event.pool, event.meta), self.config.risk)
+        now = _now_ts()
+        report = build_liveness(event, event.pool, event.meta, now).report(now)
+        stage = compute_stage(
+            event, event.pool, event.meta, card, report, self.config.risk.min_liquidity_sol
+        )
+        missing = list(report.missing_fields)
+
         if not card.tradeable:
             reason = "; ".join(card.red_flags) or f"band {card.band.value}"
-            return self._push(ActionLog("skip", event.token.mint, reason, card=card))
+            return self._push(
+                ActionLog("skip", event.token.mint, reason, card=card,
+                          stage=stage, missing_fields=missing)
+            )
 
         mult = BAND_SIZE_MULTIPLIER[card.band]
         if mult <= 0.0:
@@ -107,32 +123,43 @@ class Trader:
                 ActionLog(
                     "skip", event.token.mint,
                     f"band {card.band.value} ({card.total:.0f}/100) too uncertain to size",
-                    card=card,
+                    card=card, stage=stage, missing_fields=missing,
                 )
             )
 
-        return self._execute_buy(event, card, mult)
+        return self._execute_buy(event, card, mult, report, stage)
 
     def handle_price(self, mint: str, price_sol: float) -> ActionLog | None:
         self.last_price[mint] = price_sol
         return self._maybe_exit(mint, price_sol)
 
     # ---- Internals --------------------------------------------------------
-    def _execute_buy(self, event: MarketEvent, card: ScoreCard, mult: float) -> ActionLog:
+    def _execute_buy(
+        self,
+        event: MarketEvent,
+        card: ScoreCard,
+        mult: float,
+        report: LivenessReport,
+        stage: str,
+    ) -> ActionLog:
         mint = event.token.mint
+        missing = list(report.missing_fields)
+
+        def _log(kind: str, detail: str, **kw) -> ActionLog:
+            return ActionLog(kind, mint, detail, card=card, stage=stage,
+                             missing_fields=missing, **kw)
+
         if event.pool is None or not event.pool.price_sol:
-            return self._push(ActionLog("skip", mint, "no price to size/enter", card=card))
+            return self._push(_log("skip", "no price to size/enter"))
 
         size = self.portfolio.size_buy(self.config.strategy.base_size_sol * mult)
         ok, why = self.portfolio.can_open(mint, size)
         if not ok:
-            return self._push(ActionLog("blocked", mint, why, card=card))
+            return self._push(_log("blocked", why))
 
-        # The LivenessGate decides, for THIS decision, whether a live path is
-        # even permissible. In paper mode it always returns paper, with the
-        # reason recorded so the log never lies about how live we are.
-        now = _now_ts()
-        report = build_liveness(event, event.pool, event.meta, now).report(now)
+        # The LivenessGate decides, for THIS decision, whether a live path is even
+        # permissible. In paper mode it always returns paper, with the reason
+        # recorded so the log never lies about how live we are.
         choice = choose_executor(
             self.settings, paper=self.paper_executor, live=self.live_executor, report=report
         )
@@ -145,14 +172,12 @@ class Trader:
         try:
             self.portfolio.apply_fill(fill, symbol=event.token.symbol)
         except RiskCapBreach as e:
-            return self._push(ActionLog("blocked", mint, str(e), card=card))
+            return self._push(_log("blocked", str(e)))
         detail = f"{card.band.value} {card.total:.0f}/100"
         return self._push(
-            ActionLog(
-                "buy", mint, detail, fill=fill, card=card,
-                execution_mode=choice.mode.value,
-                execution_mode_reason=choice.reason,
-            )
+            _log("buy", detail, fill=fill,
+                 execution_mode=choice.mode.value,
+                 execution_mode_reason=choice.reason)
         )
 
     def _maybe_exit(self, mint: str, price_sol: float | None) -> ActionLog | None:
@@ -221,6 +246,8 @@ class Trader:
             execution_mode=log.execution_mode,
             execution_mode_reason=log.execution_mode_reason,
             at_ts=_now_ts(),
+            stage=log.stage,
+            missing_fields=log.missing_fields,
         )
         if log.fill is not None:
             self.store.append_fill(log.fill)
@@ -251,6 +278,7 @@ class Trader:
             "kind": a.kind, "mint": a.mint, "detail": a.detail,
             "score": round(a.card.total, 1) if a.card else None,
             "band": a.card.band.value if a.card else None,
+            "stage": a.stage,
             "execution_mode_reason": a.execution_mode_reason,
         }
 

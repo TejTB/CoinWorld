@@ -46,7 +46,7 @@ cd engine
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 python -m coinworld.demo          # see the risk filter + strategy in action
-pytest -q                         # 63 tests
+pytest -q                         # 77 tests
 
 # Run the engine API
 uvicorn coinworld.api:app --port 8000
@@ -65,6 +65,42 @@ curl -X POST localhost:8787/event -H 'content-type: application/json' \
        "pool":{"pool_address":"...","base_mint":"...","liquidity_sol":60,
        "lp_burned_pct":1.0,"price_sol":0.0000001}}'
 ```
+
+## Observe mode (live enrichment, paper only)
+
+"Observe mode" runs the full pipeline against real pump.fun flow in **paper**
+mode to measure how often a live mid-curve token reaches liveness-complete. It
+requires a Helius key and makes real (paid) RPC calls, so it is **off by
+default** — nothing calls Helius unless you opt in.
+
+```bash
+# 1. Provide your key (NEVER commit .env; only .env.example is tracked)
+cp .env.example .env
+#   set HELIUS_API_KEY=<your key>   (leave EXECUTION_MODE=paper)
+
+# 2. Start the engine API (serves /state and the funnel report)
+cd engine && uvicorn coinworld.api:app --port 8000
+
+# 3. Start the listener with live enrichment enabled (separate terminal)
+cd services/listener && LIVE_ENRICH=1 npm run dev
+```
+
+Live enrichment only fires for **floor-crossing** candidates (real liquidity ≥
+`RiskConfig.min_liquidity_sol`), which is what keeps Helius credit usage bounded.
+For each such mint the listener actively fetches the bonding-curve account and
+largest holders, applies the **non-holder exclusion filter** (so the bonding-curve
+reserve isn't mistaken for a 90% whale), runs the funder-cluster walk (behind the
+confidence gate), and forwards a fully-stamped event.
+
+The **funnel report** — how many observed launches reached each stage
+(`detected → … → liveness_complete → score_banded`) — is produced by
+`store.funnel_report()` and surfaced on the engine API. This is the honest
+denominator for any later calibration: "applies to X% of observed launches."
+
+> **Note:** the deferred 2–6h live-observe smoke run needs a Helius key. Without
+> one the full path is exercised by fixtures/mocks (all tests green); with a key,
+> the run above populates the funnel with real counts. Gates are never loosened to
+> force a candidate through — a low yield is a throughput finding, not a pass.
 
 ## Safety & scope
 
